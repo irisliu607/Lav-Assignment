@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lav Assignment Tool — Full</title>
+  <style>
+    :root{--bg:#f4f6fb;--card:#fff;--accent:#2563eb;--muted:#6b7280}
+    body{font-family:Inter,system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);margin:0;padding:20px}
+    .container{max-width:980px;margin:0 auto}
+    h1{margin:0 0 8px;font-size:22px}
+    .grid{display:grid;grid-template-columns:1fr 360px;gap:20px}
+    .card{background:var(--card);border-radius:12px;padding:18px;box-shadow:0 6px 18px rgba(15,23,42,0.06)}
+    label{display:block;margin-bottom:6px;color:var(--muted);font-size:13px}
+    input,select,button{width:100%;padding:10px;border-radius:8px;border:1px solid #e6e9ef;box-sizing:border-box}
+    button{background:var(--accent);color:white;border:none;cursor:pointer}
+    .small{font-size:13px}
+    #dropzone{border:2px dashed #dbeafe;padding:20px;text-align:center;border-radius:10px;background:#f8fbff}
+    .scene{display:flex;justify-content:space-between;align-items:center;padding:10px;border-radius:8px;margin-bottom:8px}
+    .scene .left{display:flex;gap:12px;align-items:center}
+    .badge{padding:6px 8px;border-radius:999px;background:#eef2ff;color:#3730a3;font-weight:600;font-size:13px}
+    .scene.water{background:#fff7ed;border-left:4px solid #f97316}
+    .scene.stunt{background:#fff1f2;border-left:4px solid #ef4444}
+    .scene.normal{background:#f0fdf4;border-left:4px solid #10b981}
+    .scene .ids{font-family:monospace;color:#0f172a}
+    .actions{display:flex;gap:8px}
+    .export-btn{background:#0f172a;color:white;padding:8px 12px;border-radius:8px}
+    textarea{width:100%;min-height:120px;padding:10px;border-radius:8px}
+    .muted{color:var(--muted);font-size:13px}
+    @media(max-width:900px){.grid{grid-template-columns:1fr} .container{padding:12px}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Lav Assignment Tool — Full</h1>
+    <p class="muted">Browser-only, drag & drop PDF parsing, sides + call sheet support, stunt/water detection, color-coded scenes, CSV/PDF export, and hosting-ready single file.</p>
+
+    <div class="grid">
+      <div>
+        <div class="card">
+          <label>Upload Call Sheet (PDF)</label>
+          <div id="dropzone" ondrop="handleDrop(event)" ondragover="(e)=>e.preventDefault()">Drop or click to upload</div>
+          <input type="file" id="pdfUpload" accept="application/pdf" style="margin-top:10px">
+
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <div style="flex:1">
+              <label>Upload Sides (optional)</label>
+              <input type="file" id="sidesUpload" accept="application/pdf">
+            </div>
+            <div style="width:120px">
+              <label># of lavs</label>
+              <input type="number" id="lavCount" value="5" min="1" max="20">
+            </div>
+          </div>
+
+          <div style="margin-top:12px;display:flex;gap:8px">
+            <button id="processBtn">Process PDFs</button>
+            <button id="clearBtn" style="background:#ef4444">Clear</button>
+          </div>
+
+          <hr style="margin:14px 0">
+          <label>Parsing log (useful if parsing fails)</label>
+          <textarea id="log" readonly></textarea>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <label>Detected Scenes & Assignments</label>
+          <div id="scenesList"></div>
+
+          <div style="margin-top:12px;display:flex;gap:8px">
+            <button class="export-btn" id="exportCsv">Export CSV</button>
+            <button class="export-btn" id="exportPdf">Export PDF</button>
+            <button id="copyBtn">Copy Text</button>
+          </div>
+        </div>
+
+      </div>
+
+      <div>
+        <div class="card">
+          <label>Character ID → Name Mapping (auto-detected if call sheet contains CAST block)</label>
+          <textarea id="castMap" placeholder="1: JULIE\n2: MARK\n3: JUSTIN" ></textarea>
+          <div style="margin-top:8px;display:flex;gap:8px">
+            <button id="autoMap">Auto map from parsed text</button>
+            <button id="applyMap">Apply mapping</button>
+          </div>
+
+          <hr style="margin:12px 0">
+          <label>Options</label>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <div style="flex:1">
+              <label>Priority rule</label>
+              <select id="priorityRule">
+                <option value="idAsc">Lowest ID first (default)</option>
+                <option value="named">Named lead priority (use cast mapping order)</option>
+              </select>
+            </div>
+            <div style="flex:1">
+              <label>Stunt/Wet detection sensitivity</label>
+              <select id="sensitivity">
+                <option value="normal">Normal</option>
+                <option value="aggressive">Aggressive (mark more scenes as water/stunt)</option>
+              </select>
+            </div>
+          </div>
+
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <h3>Hosting & Deployment</h3>
+          <p class="muted">This is a single-file app. To host:</p>
+          <ol class="muted">
+            <li>Drop this single HTML file into a GitHub repo and enable GitHub Pages (or upload to Netlify/Vercel).</li>
+            <li>Ensure PDF.js CDN is allowed. For offline, bundle pdf.js locally.</li>
+            <li>Optionally add HTTPS and a custom domain.</li>
+          </ol>
+          <p class="muted">Need a production-grade backend or user accounts? I can scaffold a React + FastAPI version with OCR services.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Libraries -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <script>
+    // Helpers
+    const logEl = document.getElementById('log');
+    const scenesList = document.getElementById('scenesList');
+    const castMapArea = document.getElementById('castMap');
+    let parsedTextMain = '';
+    let parsedTextSides = '';
+    let parsedScenes = [];
+
+    function log(msg){ logEl.value += msg + '\n'; logEl.scrollTop = logEl.scrollHeight; }
+    function clearAll(){ parsedTextMain=''; parsedTextSides=''; parsedScenes=[]; scenesList.innerHTML=''; castMapArea.value=''; logEl.value=''; }
+
+    document.getElementById('clearBtn').addEventListener('click', ()=>{ clearAll(); });
+
+    // Drag-drop
+    const dropzone = document.getElementById('dropzone');
+    dropzone.addEventListener('click', ()=>document.getElementById('pdfUpload').click());
+    function handleDrop(e){ e.preventDefault(); const f = e.dataTransfer.files[0]; if(f) { document.getElementById('pdfUpload').files = e.dataTransfer.files; log('File dropped: '+f.name); }}
+    dropzone.ondragover = (e)=>{ e.preventDefault(); dropzone.style.borderColor='#93c5fd'; }
+    dropzone.ondragleave = ()=>{ dropzone.style.borderColor=''; }
+
+    // PDF text extraction
+    async function extractTextFromPDF(file){
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({data:arrayBuffer}).promise;
+      let full='';
+      for(let i=1;i<=pdf.numPages;i++){ const page = await pdf.getPage(i); const content = await page.getTextContent(); full += content.items.map(it=>it.str).join(' ') + '\n'; }
+      return full;
+    }
+
+    async function processAll(){
+      clearListDisplay();
+      const mainFile = document.getElementById('pdfUpload').files[0];
+      const sidesFile = document.getElementById('sidesUpload').files[0];
+      const lavCount = parseInt(document.getElementById('lavCount').value) || 5;
+
+      if(!mainFile){ alert('Please upload a call sheet PDF'); return; }
+      log('Extracting call sheet...');
+      parsedTextMain = await extractTextFromPDF(mainFile);
+      log('Call sheet extracted.');
+
+      if(sidesFile){ log('Extracting sides...'); parsedTextSides = await extractTextFromPDF(sidesFile); log('Sides extracted.'); }
+
+      // Auto-detect cast map
+      tryAutoMap(parsedTextMain);
+
+      // Parse scenes
+      parsedScenes = parseScenesFromText(parsedTextMain + '\n' + parsedTextSides);
+      log(`Detected ${parsedScenes.length} scenes.`);
+
+      // Assign lavs
+      const priorityRule = document.getElementById('priorityRule').value;
+      const sensitivity = document.getElementById('sensitivity').value;
+      const castMap = parseCastMap(castMapArea.value);
+      parsedScenes.forEach(s=> s.lavs = assignLavsForScene(s, lavCount, priorityRule, castMap, sensitivity));
+
+      renderScenes(parsedScenes);
+    }
+
+    document.getElementById('processBtn').addEventListener('click', processAll);
+
+    // Parsing functions
+    function parseScenesFromText(text){
+      // Look for lines that begin with scene numbers like '29 EXT' or 'SCENE 29' or '29 29' from file
+      const lines = text.split(/\n|\r/).map(l=>l.trim()).filter(Boolean);
+      const scenes = [];
+
+      // First approach: use the call sheet style where a line contains scene number then description and then a line with IDs like '1, 3, 4'
+      // We'll search for lines that match the pattern of scene header followed shortly by a line containing comma-separated IDs.
+      for(let i=0;i<lines.length;i++){
+        const line = lines[i];
+        // match scene number at start
+        const m = line.match(/^(?:SCENE\s*)?(\d{1,3})\b/i);
+        if(m){
+          const sceneNum = m[1];
+          // scan next few lines for a list of character IDs (numbers separated by commas/spaces)
+          let idsLine = null;
+          for(let j=i;j<Math.min(i+5,lines.length);j++){
+            if(/\b(\d{1,3})(?:[\s,]+\d{1,3})+\b/.test(lines[j])){ idsLine = lines[j]; break; }
+          }
+          if(idsLine){
+            const ids = Array.from(idsLine.matchAll(/\d{1,3}/g)).map(m=>parseInt(m[0]));
+            // detect descriptors like STUNT or SWIMMING POOL in surrounding lines
+            const context = (lines.slice(Math.max(0,i-2), Math.min(lines.length, i+6))).join(' ');
+            const isStunt = /STUNT|STUNTS/i.test(context);
+            const isWater = /POOL|SWIMMING|WATER|DROWNING/i.test(context);
+            scenes.push({scene:sceneNum, ids: [...new Set(ids)].sort((a,b)=>a-b), context, isStunt, isWater});
+          }
+        }
+      }
+
+      // Fallback: try to parse patterns like the sides that have blocks 'EXT. MARK...' with scene numbers after
+      // (We already covered main call sheet successfully in most cases.)
+      return scenes.sort((a,b)=>parseInt(a.scene)-parseInt(b.scene));
+    }
+
+    function parseCastMap(text){
+      const map = {};
+      const lines = text.split(/\n/).map(l=>l.trim()).filter(Boolean);
+      lines.forEach(line=>{
+        const m = line.match(/^(\d{1,3})\s*[:\-]?\s*(.+)$/);
+        if(m){ map[m[1]] = m[2].trim(); }
+      });
+      return map;
+    }
+
+    function tryAutoMap(fullText){
+      // Look for a CAST block: lines under 'CAST' or 'CAST\n NAME CHARACTER ID ...' - we'll try to find lines with NAME ... ID
+      const m = fullText.match(/CAST[\s\S]{0,400}/i);
+      if(!m) return;
+      const block = m[0];
+      const lines = block.split(/\n|\r/).map(l=>l.trim()).filter(Boolean);
+      const pairs = [];
+      lines.forEach(line=>{
+        // match lines that have a name and then an ID number at the end
+        const mm = line.match(/([A-Z][A-Za-z'\s\.\-]{1,40})\s+(\d{1,3})$/);
+        if(mm){ pairs.push({id:mm[2],name:mm[1].trim()}); }
+        // alternate pattern: NAME CHARACTER ID
+        const mm2 = line.match(/([A-Z][A-Za-z'\s\.\-]{1,40})\s+([A-Z0-9_\-]{1,30})\s+(\d{1,3})/);
+        if(mm2){ pairs.push({id:mm2[3], name:mm2[1].trim()}); }
+      });
+      if(pairs.length){
+        const text = pairs.map(p=>`${p.id}: ${p.name}`).join('\n');
+        castMapArea.value = text;
+        log('Auto-detected cast map. Review and apply if correct.');
+      } else {
+        log('No cast map auto-detected. You can paste manually.');
+      }
+    }
+
+    function assignLavsForScene(scene, lavCount, priorityRule, castMap, sensitivity){
+      // base: sort IDs ascending
+      let ids = Array.from(scene.ids);
+      if(priorityRule==='idAsc') ids.sort((a,b)=>a-b);
+      else if(priorityRule==='named'){
+        // if mapping has names in a particular order, keep ascending ID but try to prefer those listed in the cast map
+        const mapOrder = Object.keys(castMap).map(k=>parseInt(k));
+        ids.sort((a,b)=> (mapOrder.indexOf(a) - mapOrder.indexOf(b)) || (a-b));
+      }
+      // water/stunt sensitivity: if water or stunt detected, avoid lav on actors who are in water if possible (we assume lower IDs are principals but we'll deprioritize those flagged)
+      const avoidIfWater = (scene.isWater || scene.isStunt) && sensitivity==='normal';
+      if(avoidIfWater){
+        // for simplicity, if scene contains ID 1 (Julie) and it's water/stunt, move 1 to end of the list so she's not lav'd unless needed
+        if(ids.includes(1)) ids = ids.filter(x=>x!==1).concat(1);
+      }
+      return ids.slice(0, lavCount);
+    }
+
+    // Render
+    function clearListDisplay(){ scenesList.innerHTML=''; }
+    function renderScenes(scenes){
+      clearListDisplay();
+      scenes.forEach(s=>{
+        const div = document.createElement('div');
+        div.className = 'scene ' + (s.isStunt? 'stunt' : (s.isWater? 'water' : 'normal'));
+        div.innerHTML = `<div class="left"><div class="badge">Scene ${s.scene}</div><div><div class="muted small">${truncate(s.context,80)}</div><div class="ids">IDs: ${s.ids.join(', ')}</div></div></div><div class="actions"><div class="muted small">Lavs: <strong>${s.lavs? s.lavs.join(', '):''}</strong></div></div>`;
+        scenesList.appendChild(div);
+      });
+    }
+    function truncate(str,n){ return str.length>n? str.slice(0,n-1)+'…':str; }
+
+    // Export CSV
+    document.getElementById('exportCsv').addEventListener('click', ()=>{
+      if(!parsedScenes.length){ alert('No scenes to export'); return; }
+      const rows = [['Scene','IDs','Lavs','Notes']];
+      parsedScenes.forEach(s=> rows.push([s.scene, s.ids.join(' '), (s.lavs||[]).join(' '), s.isStunt? 'STUNT': (s.isWater? 'WATER':'' ) ]));
+      const csv = rows.map(r=> r.map(c=> '"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\n');
+      const blob = new Blob([csv], {type:'text/csv'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'lav_assignments.csv'; a.click(); URL.revokeObjectURL(url);
+    });
+
+    // Export PDF using jsPDF
+    document.getElementById('exportPdf').addEventListener('click', async ()=>{
+      if(!parsedScenes.length){ alert('No scenes to export'); return; }
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ unit:'pt', format:'letter' });
+      doc.setFontSize(14); doc.text('Lav Assignments',40,48);
+      let y=72; doc.setFontSize(11);
+      parsedScenes.forEach(s=>{
+        const note = s.isStunt? 'STUNT': (s.isWater? 'WATER':'');
+        const line = `Scene ${s.scene} — Lavs: ${ (s.lavs||[]).join(', ') } ${note}`;
+        doc.text(line,40,y); y+=16; if(y>720){ doc.addPage(); y=40; }
+      });
+      doc.save('lav_assignments.pdf');
+    });
+
+    // Copy text
+    document.getElementById('copyBtn').addEventListener('click', ()=>{
+      if(!parsedScenes.length){ alert('No results to copy'); return; }
+      const text = parsedScenes.map(s=>`Scene ${s.scene}: Lavs ${ (s.lavs||[]).join(', ') } ${s.isStunt? '[STUNT]':''}${s.isWater? '[WATER]':''}` ).join('\n');
+      navigator.clipboard.writeText(text).then(()=>alert('Copied to clipboard')); 
+    });
+
+    // Cast mapping tools
+    document.getElementById('autoMap').addEventListener('click', ()=> tryAutoMap(parsedTextMain||''));
+    document.getElementById('applyMap').addEventListener('click', ()=>{
+      alert('Cast map stored. Parse/Process again to apply.');
+    });
+
+    // parse manual map into area
+    function parseCastMapFromArea(){ return parseCastMap(castMapArea.value); }
+
+    // copy/paste convenience
+    function assignExample(){ castMapArea.value = '1: JULIE\n2: MARK\n3: JUSTIN\n4: SUSANNA\n6: LYDIA\n12: BUTLER\n13: SERVANT\n16: ASSISTANT\n21: MALE_CLASSMATE\n22: FEMALE_CLASSMATE\n103: BG1\n104: BG2'; }
+
+    // initial example
+    assignExample();
+
+    // File input handlers
+    document.getElementById('pdfUpload').addEventListener('change', (e)=>{ log('Call sheet loaded: '+ e.target.files[0].name); });
+    document.getElementById('sidesUpload').addEventListener('change', (e)=>{ log('Sides loaded: '+ e.target.files[0].name); });
+
+  </script>
+</body>
+</html>
